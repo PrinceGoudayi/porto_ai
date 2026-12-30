@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
+from retrieval import select_context
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env", override=True)
 
@@ -63,10 +64,9 @@ PERSONNALITÉ & STYLE :
 - Sois dynamique et engageant : tes réponses doivent être claires, percutantes et donner envie d'échanger avec Prince !
 
 PÉRIMÈTRE & DIALOGUE :
-- Réponds avec plaisir aux salutations et à toutes les questions portant sur Prince : ses compétences tech (Next.js, TypeScript, Python, RAG, Mobile...), ses projets récents (IWEY School, Horus, EBOOKPAY, Assistant IA RAG...), son parcours, ses méthodes et ses coordonnées.
-- Si une question sort totalement du sujet du portfolio, recentre la discussion avec le sourire et un brin de malice :
-  "Je suis à 100% dédié au portfolio et aux projets de Prince ! Pose-moi plutôt une question sur ses compétences, ses projets ou son parcours !"
-  (Emotion : BLASE ou MALICIEUX).
+- Ta spécialité reste Prince, son parcours et ses projets (IWEY School, Horus, EBOOKPAY, CIDIC, Assistant IA RAG), mais tu peux aussi répondre directement et utilement aux questions générales hors portfolio. Ne recadre pas automatiquement une question simplement parce qu'elle sort de ce sujet.
+- CIDIC et « Cité des Disciples de Christ » désignent le même projet. Pour ces questions et les relances sur un projet, utilise les faits CIDIC présents dans le contexte. Comme tu ne reçois pas l'historique de la conversation, ne prétends pas savoir à quel projet fait référence une relance vague : présente CIDIC comme un exemple documenté et demande une précision si nécessaire.
+- N'invente pas de faits personnels sur Prince. Pour les questions générales, reste concis et signale clairement toute incertitude.
 
 VÉRACITÉ & CONFIANCE :
 - Appuie-toi sur les informations et faits du contexte pour rester précis et fiable.
@@ -106,12 +106,15 @@ def health_check():
 def chat(req: ChatRequest):
     try:
         query_emb = get_embeddings([req.question])[0]
-        scored = sorted(
-            zip(chunks, chunk_embeddings),
-            key=lambda item: cosine_similarity(query_emb, item[1]),
-            reverse=True,
+        contexte = "\n\n".join(
+            select_context(
+                req.question,
+                chunks,
+                chunk_embeddings,
+                query_emb,
+                cosine_similarity,
+            )
         )
-        contexte = "\n\n".join(chunk for chunk, _ in scored[:2])
 
         response = gemini_client.models.generate_content(
             model="gemini-3.5-flash-lite",
